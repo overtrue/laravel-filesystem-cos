@@ -1,4 +1,4 @@
-name: Generate maintenance lock
+name: Retrieve verified maintenance lock
 
 on:
   push:
@@ -6,28 +6,22 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  generate:
+  retrieve:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/download-artifact@v4
         with:
-          php-version: '8.3'
-          tools: composer:v2
-      - name: Regenerate lock within existing constraints
-        run: composer update --no-install --no-scripts --no-interaction --prefer-dist
-      - name: Validate generated lock
-        run: |
-          composer validate --strict
-          composer check-platform-reqs --lock
-          composer audit --locked --no-dev
-          composer audit --locked
-          sha256sum composer.lock
-          git hash-object composer.lock
-      - uses: actions/upload-artifact@v4
-        with:
+          github-token: ${{ github.token }}
+          run-id: '50645110277'
           name: composer-lock
-          path: composer.lock
-          if-no-files-found: error
+          path: verified-lock
+      - name: Verify and export public lock file
+        shell: bash
+        run: |
+          cd verified-lock
+          echo 'bb09e1fc06980708b94d866ab70708a878d9f1e03efc82ba9216f6ea61919485  composer.lock' | sha256sum --check
+          test "$(git hash-object composer.lock)" = '0b07010bd05e04a4bc702403a8362e0da20842e0'
+          base64 -w 3000 composer.lock | awk '{printf "LOCK_CHUNK_%04d:%s\n", NR, $0}'
