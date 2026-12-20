@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+
 jobs:
   pint:
     runs-on: ubuntu-latest
@@ -22,8 +25,10 @@ jobs:
 
   phpunit:
     strategy:
+      fail-fast: false
       matrix:
-        php_version: ['8.3', '8.4', '8.5']
+        php_version: ['8.3', '8.4', '8.5', '8.6']
+        dependencies: [locked, lowest, highest]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -31,7 +36,29 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php_version }}
-      - name: Install dependencies
-        run: composer install
+          tools: composer:v2
+      - name: Validate committed manifest and lock
+        run: composer validate --strict
+      - name: Install locked dependencies
+        if: matrix.dependencies == 'locked'
+        run: composer install --no-interaction --prefer-dist
+      - name: Resolve fresh dependencies on the target PHP baseline
+        if: matrix.dependencies != 'locked'
+        env:
+          PHP_VERSION: ${{ matrix.php_version }}
+          DEPENDENCIES: ${{ matrix.dependencies }}
+        run: |
+          composer config platform.php "${PHP_VERSION}.0"
+          if [ "$DEPENDENCIES" = lowest ]; then
+            composer update --prefer-lowest --prefer-stable --no-interaction --prefer-dist
+          else
+            composer update --prefer-stable --no-interaction --prefer-dist
+          fi
+      - name: Validate resolved dependencies
+        run: |
+          composer validate --strict
+          composer check-platform-reqs --lock
+          composer audit --locked --no-dev
+          composer audit --locked
       - name: PHPUnit
         run: ./vendor/bin/phpunit --do-not-fail-on-warning --do-not-fail-on-deprecation
