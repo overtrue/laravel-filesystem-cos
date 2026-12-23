@@ -1,0 +1,38 @@
+name: Generate audited CommonMark lock
+
+on:
+  push:
+    branches: [maintenance/commonmark-security-20261223]
+
+permissions:
+  contents: read
+
+jobs:
+  generate-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+      - name: Resolve security update
+        run: |
+          composer update league/commonmark --with 'league/commonmark:>=2.11.1' --with-dependencies --no-install --no-scripts --no-plugins --no-interaction
+          composer validate --strict
+          composer audit --locked --no-dev
+          composer audit --locked
+          git diff --stat
+          sha256sum composer.lock > composer.lock.sha256
+      - name: Upload audited lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: commonmark-security-lock
+          path: |
+            composer.lock
+            composer.lock.sha256
+          if-no-files-found: error
+          retention-days: 3
