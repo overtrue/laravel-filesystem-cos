@@ -36,3 +36,7 @@ jobs:
             composer.lock.sha256
           if-no-files-found: error
           retention-days: 3
+      - name: Export verified public lock for branch transfer
+        run: |
+          git hash-object composer.lock
+          base64 -w 120 composer.lock | sed 's/^/LOCK_CHUNK:/'
