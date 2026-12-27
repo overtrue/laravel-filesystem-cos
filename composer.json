@@ -3,7 +3,7 @@
     "description": "A Cos storage filesystem for Laravel.",
     "require": {
         "php": "^8.3",
-        "laravel/framework": "^13.0",
+        "laravel/framework": "^13.46.0",
         "overtrue/flysystem-cos": "^5.1"
     },
     "conflict": {
