@@ -62,3 +62,25 @@ jobs:
           composer audit --locked
       - name: PHPUnit
         run: ./vendor/bin/phpunit --do-not-fail-on-warning --do-not-fail-on-deprecation
+
+  consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+      - name: Resolve minimum secure consumer dependencies
+        run: |
+          consumer_dir="$(mktemp -d)"
+          cd "$consumer_dir"
+          composer init --name=maintenance/cos-consumer --no-interaction
+          composer config repositories.cos path "$GITHUB_WORKSPACE"
+          composer require 'overtrue/laravel-filesystem-cos:*@dev' 'laravel/framework:13.46.0' 'guzzlehttp/guzzle:7.19.1' --no-interaction --prefer-dist --no-scripts
+          composer validate --strict --no-check-publish
+          composer check-platform-reqs
+          composer audit --locked --no-dev
+          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); $packages = array_column($lock["packages"], null, "name"); if (($packages["overtrue/laravel-filesystem-cos"]["dist"]["type"] ?? null) !== "path" || ltrim($packages["laravel/framework"]["version"] ?? "", "v") !== "13.46.0" || ($packages["guzzlehttp/guzzle"]["version"] ?? null) !== "7.19.1") { exit(1); }'
+          php -r 'require "vendor/autoload.php"; exit(class_exists("Overtrue\\LaravelFilesystem\\Cos\\CosStorageServiceProvider") ? 0 : 1);'
