@@ -64,24 +64,34 @@ jobs:
         run: ./vendor/bin/phpunit --do-not-fail-on-warning --do-not-fail-on-deprecation
 
   consumer:
+    strategy:
+      fail-fast: false
+      matrix:
+        php_version: ['8.3', '8.6']
+        laravel_version: ['13.46.0', '13.49.0']
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: ${{ matrix.php_version }}
           tools: composer:v2
-      - name: Resolve minimum secure consumer dependencies
+      - name: Install independent consumer dependencies
+        env:
+          LARAVEL_VERSION: ${{ matrix.laravel_version }}
         run: |
           consumer_dir="$(mktemp -d)"
           cd "$consumer_dir"
           composer init --name=maintenance/cos-consumer --type=project --license=proprietary --no-interaction
           composer config repositories.cos path "$GITHUB_WORKSPACE"
-          composer require 'overtrue/laravel-filesystem-cos:*@dev' 'laravel/framework:13.46.0' 'guzzlehttp/guzzle:7.19.1' --no-interaction --prefer-dist --no-scripts
-          # The disposable consumer intentionally pins the exact minimum versions.
+          composer require 'overtrue/laravel-filesystem-cos:*@dev' "laravel/framework:$LARAVEL_VERSION" 'guzzlehttp/guzzle:7.19.1' 'egulias/email-validator:4.0.7' 'league/commonmark:2.12.0' --no-interaction --prefer-dist --no-scripts
+          # The disposable consumer intentionally pins exact minimum safe versions.
           composer validate --strict --no-check-publish --no-check-all
           composer check-platform-reqs
           composer audit --locked --no-dev
-          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); $packages = array_column($lock["packages"], null, "name"); if (($packages["overtrue/laravel-filesystem-cos"]["dist"]["type"] ?? null) !== "path" || ltrim($packages["laravel/framework"]["version"] ?? "", "v") !== "13.46.0" || ($packages["guzzlehttp/guzzle"]["version"] ?? null) !== "7.19.1") { exit(1); }'
+          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); $packages = array_column($lock["packages"], null, "name"); if (($packages["overtrue/laravel-filesystem-cos"]["dist"]["type"] ?? null) !== "path" || ltrim($packages["laravel/framework"]["version"] ?? "", "v") !== getenv("LARAVEL_VERSION") || ($packages["guzzlehttp/guzzle"]["version"] ?? null) !== "7.19.1" || ($packages["egulias/email-validator"]["version"] ?? null) !== "4.0.7" || ($packages["league/commonmark"]["version"] ?? null) !== "2.12.0") { exit(1); }'
           php -r 'require "vendor/autoload.php"; exit(class_exists("Overtrue\\LaravelFilesystem\\Cos\\CosStorageServiceProvider") ? 0 : 1);'
+          # Verify the package itself declares conflicts, independent of advisory blocking.
+          composer prohibits --locked egulias/email-validator 4.0.5 | grep -E 'overtrue/laravel-filesystem-cos.*conflicts'
+          composer prohibits --locked league/commonmark 2.11.5 | grep -E 'overtrue/laravel-filesystem-cos.*conflicts'
